@@ -21,8 +21,11 @@ class DayCount(str, Enum):
     THIRTY_E_360 = "30E/360"  # ISDA 2006 4.16(g) "Eurobond basis"
 
 
+_MONTH_DAYS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+
+
 def _last_day(year: int, month: int) -> int:
-    return calendar.monthrange(year, month)[1]
+    return 29 if month == 2 and calendar.isleap(year) else _MONTH_DAYS[month - 1]
 
 
 def add_months(d: date, n: int, eom: bool = False) -> date:
@@ -54,9 +57,10 @@ def sebi_basis(anchor: date, period_start: date) -> int:
     period starting in it uses 366.
     """
     k = period_start.year - anchor.year
-    if add_months(anchor, 12 * k) > period_start:
-        k -= 1
     year_start = add_months(anchor, 12 * k)
+    if year_start > period_start:
+        k -= 1
+        year_start = add_months(anchor, 12 * k)
     year_end = add_months(anchor, 12 * (k + 1))
     return 366 if _contains_feb_29(year_start, year_end) else 365
 

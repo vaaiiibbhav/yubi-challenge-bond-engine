@@ -15,8 +15,8 @@ reproduces the older CIR/IMD/DF/18/2013 practice of accruing to paid dates.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import date
+from typing import NamedTuple
 
 from .calendars import BusinessCalendar, Roll
 from .daycount import add_months
@@ -25,8 +25,7 @@ VALID_FREQS = (0, 1, 2, 3, 4, 6, 12)
 RULES = ("backward", "forward")
 
 
-@dataclass(frozen=True)
-class Period:
+class Period(NamedTuple):  # immutable record; a tuple builds ~5x faster than a frozen dataclass
     sched_start: date
     sched_end: date
     accrual_start: date
@@ -113,7 +112,7 @@ def generate_schedule(
             accrual_start, accrual_end = start, min(end, pay) if last else end
         if accrual_end <= accrual_start:
             raise ValueError(f"empty accrual period {accrual_start}..{accrual_end}")
-        if months:
+        if months and (i == 0 or last):  # only the first and last periods can be stubs
             ref = _reference(start, end, months, eom, i == 0, last, rule, first_coupon)
         else:
             ref = (start, end)

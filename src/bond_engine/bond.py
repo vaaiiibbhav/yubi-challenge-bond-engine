@@ -7,6 +7,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from enum import Enum
 from functools import lru_cache
+from typing import NamedTuple
 
 from .calendars import BusinessCalendar, Roll
 from .daycount import DayCount, sebi_basis, year_fraction
@@ -82,11 +83,11 @@ PRESETS: dict[str, dict] = {
 BOND_FIELDS = tuple(f.name for f in fields(Bond))
 
 
-@dataclass(frozen=True)
-class CashFlow:
+class CashFlow(NamedTuple):
     period: Period
-    coupon: float     # currency amount for `face`
+    coupon: float      # currency amount for `face`
     principal: float
+    accrual_yf: float  # year fraction of the whole accrual period, bond day count
 
     @property
     def amount(self) -> float:
@@ -119,11 +120,10 @@ def cash_flows(bond: Bond, cal: BusinessCalendar) -> tuple[CashFlow, ...]:
     periods = schedule(bond, cal)
     flows = []
     for i, p in enumerate(periods):
-        coupon = 0.0
-        if bond.coupon:
-            coupon = bond.face * bond.coupon * period_year_fraction(bond, p, p.accrual_start, p.accrual_end)
+        # Zero-coupon bonds have no accrual and may not even have a coupon frequency
+        yf = period_year_fraction(bond, p, p.accrual_start, p.accrual_end) if bond.freq else 0.0
         principal = bond.face if i == len(periods) - 1 else 0.0
-        flows.append(CashFlow(p, coupon, principal))
+        flows.append(CashFlow(p, bond.face * bond.coupon * yf, principal, yf))
     return tuple(flows)
 
 

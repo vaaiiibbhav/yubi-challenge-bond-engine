@@ -34,10 +34,11 @@ def flow_times(bond: Bond, settle: date, cal: BusinessCalendar) -> tuple[list[fl
     scale = 100.0 / bond.face
     amounts = [f.amount * scale for f in flows]
     if bond.compounding is Compounding.PERIODIC:
-        taus, t = [], 0.0
-        for i, f in enumerate(flows):
-            p = f.period
-            t += period_year_fraction(bond, p, settle if i == 0 else p.accrual_start, p.accrual_end)
+        first = flows[0].period
+        t = period_year_fraction(bond, first, settle, first.accrual_end)
+        taus = [t]
+        for f in flows[1:]:
+            t += f.accrual_yf
             taus.append(t)
     else:
         taus = [(f.period.pay_date - settle).days / YEAR_DAYS for f in flows]
