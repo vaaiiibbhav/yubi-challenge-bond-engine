@@ -57,10 +57,15 @@ def _scheduled_dates(issue, maturity, months, rule, first_coupon, eom) -> list[d
 
 
 def _reference(start, end, months, eom, is_first, is_last, rule, first_coupon) -> tuple[date, date]:
-    """Regular periods are their own reference; stubs get a notional full period."""
+    """Regular periods are their own reference; stubs get a notional full period.
+
+    A lone irregular period (whole life under one coupon period) takes the
+    reference ending at maturity whatever the rule, as QuantLib does.
+    """
     full_from_end = add_months(end, -months, eom)
     full_from_start = add_months(start, months, eom)
-    if is_first and full_from_end != start and (rule == "backward" or first_coupon is not None):
+    lone = is_first and is_last
+    if is_first and full_from_end != start and (lone or rule == "backward" or first_coupon is not None):
         return full_from_end, end
     if is_last and full_from_start != end and (rule == "forward" or first_coupon is not None):
         return start, full_from_start

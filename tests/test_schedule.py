@@ -70,6 +70,16 @@ def test_first_coupon_date_drives_forward_schedule_with_short_last_stub():
     assert (periods[-1].ref_start, periods[-1].ref_end) == (date(2026, 7, 1), date(2027, 1, 1))
 
 
+def test_single_irregular_period_takes_reference_ending_at_maturity_like_quantlib():
+    # Whole life shorter than one coupon period: the reference period ends at maturity
+    # whatever the generation rule (QuantLib FixedRateLeg convention).
+    periods = generate_schedule(
+        date(2000, 1, 1), date(2000, 1, 21), 1, calendar=CAL,
+        pay_roll=Roll.UNADJUSTED, maturity_roll=Roll.UNADJUSTED, rule="forward",
+    )
+    assert (periods[0].ref_start, periods[0].ref_end) == (date(1999, 1, 21), date(2000, 1, 21))
+
+
 def test_zero_coupon_is_one_period():
     periods = generate_schedule(
         date(2026, 1, 1), date(2026, 4, 2), 0, calendar=CAL,
@@ -89,6 +99,15 @@ def test_accrue_to_paid_follows_adjusted_dates_like_sebi_2013_annexure():
     assert days == [365, 365, 367, 364, 365]
     assert periods[2].pay_date == date(2016, 11, 14)
     assert periods[3].sched_start == date(2016, 11, 13)  # schedule itself is not disturbed
+
+
+def test_final_stub_collapsing_over_a_weekend_is_rejected():
+    # Last coupon Fri 4 Dec 2026, maturity Sun 6 Dec rolls back to Fri 4 Dec: nothing left to accrue
+    with pytest.raises(ValueError, match="empty"):
+        generate_schedule(
+            date(2025, 12, 4), date(2026, 12, 6), 1, calendar=CAL,
+            pay_roll=Roll.FOLLOWING, maturity_roll=Roll.PRECEDING, rule="forward",
+        )
 
 
 @pytest.mark.parametrize(
