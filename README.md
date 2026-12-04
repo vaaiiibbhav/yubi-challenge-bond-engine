@@ -10,7 +10,7 @@ docker build -t bond-engine . && docker run --rm bond-engine
 
 `make run` does the same. On a laptop the cold build takes about 1 minute and the run about 15 seconds. The run does three things:
 
-1. **Test suite.** 120 tests, including 300 random bonds checked against QuantLib and property-based invariants.
+1. **Test suite.** 153 tests, including 300 random bonds checked against QuantLib, property-based invariants and a seeded CSV fuzz test.
 2. **Demo on `data/sample/`.**
    - Prices a 22-bond book and rejects 5 bad rows, each with a reason.
    - Reproduces the SEBI 2013 circular's worked example to the rupee.
