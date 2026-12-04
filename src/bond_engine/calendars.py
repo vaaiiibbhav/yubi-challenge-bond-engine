@@ -1,11 +1,9 @@
 """Business-day calendar: weekends plus a holiday list, and date-roll rules."""
 from __future__ import annotations
 
-import csv
 from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import Enum
-from pathlib import Path
 
 ONE_DAY = timedelta(days=1)
 
@@ -38,15 +36,3 @@ class BusinessCalendar:
         if roll is Roll.MODIFIED_FOLLOWING and following.month != d.month:
             return self._roll(d, -ONE_DAY)
         return following
-
-    @classmethod
-    def from_csv(cls, path: str | Path) -> BusinessCalendar:
-        """Read holidays from a CSV with a `date` column in ISO format (YYYY-MM-DD)."""
-        holidays = set()
-        with open(path, newline="", encoding="utf-8") as fh:
-            for line_no, row in enumerate(csv.DictReader(fh), start=2):
-                try:
-                    holidays.add(date.fromisoformat(row["date"].strip()))
-                except (KeyError, AttributeError, ValueError) as exc:
-                    raise ValueError(f"{path}: line {line_no}: bad holiday date ({exc})") from exc
-        return cls(frozenset(holidays))

@@ -8,7 +8,7 @@ import pytest
 from bond_engine.bond import Bond
 from bond_engine.calendars import BusinessCalendar
 from bond_engine.cli import main
-from bond_engine.csvio import read_bonds, write_bonds
+from bond_engine.csvio import InputError, read_bonds, read_holidays, write_bonds
 from bond_engine.gen import random_universe
 from bond_engine.pricing import clean_price, yield_from_clean
 
@@ -136,3 +136,37 @@ def test_one_unpriceable_bond_does_not_sink_the_book(tmp_path):
                  "--out", str(out), "--errors", str(errs)]) == 0
     assert [r["id"] for r in read_csv(out)] == ["GS"]
     assert [(e["id"], e["field"]) for e in read_csv(errs)] == [("LONG", "curve")]
+
+
+def test_read_holidays_reads_iso_dates(tmp_path):
+    path = tmp_path / "holidays.csv"
+    path.write_text("date,name\n2026-01-26,Republic Day\n2026-08-15,Independence Day\n")
+    assert read_holidays(path).holidays == frozenset({date(2026, 1, 26), date(2026, 8, 15)})
+
+
+@pytest.mark.parametrize("text, message", [("date\n26/01/2026\n", "line 2"), ("holiday\n2026-01-26\n", "date")])
+def test_read_holidays_rejects_bad_files(tmp_path, text, message):
+    path = tmp_path / "holidays.csv"
+    path.write_text(text)
+    with pytest.raises(InputError, match=message):
+        read_holidays(path)
+
+
+def test_bad_holiday_file_is_a_usage_error(tmp_path, capsys):
+    bonds, hol = tmp_path / "bonds.csv", tmp_path / "holidays.csv"
+    bonds.write_text(HEADER + "GS,GSEC,2023-01-15,2033-01-15,7.10,,,\n")
+    hol.write_text("date\n2026-13-01\n")
+    assert main(["price", "--bonds", str(bonds), "--holidays", str(hol), "--settle", "2026-12-07",
+                 "--out", str(tmp_path / "o.csv")]) == 2
+    assert "line 2" in capsys.readouterr().err
+
+
+def test_output_folders_are_created(tmp_path):
+    bonds = tmp_path / "bonds.csv"
+    bonds.write_text(HEADER + "GS,GSEC,2023-01-15,2033-01-15,7.10,,,\n")
+    quotes = tmp_path / "quotes.csv"
+    quotes.write_text("id,clean_price,yield_pct\nGS,101,\n")
+    out, errs = tmp_path / "new" / "o.csv", tmp_path / "new2" / "e.csv"
+    assert main(["price", "--bonds", str(bonds), "--quotes", str(quotes), "--settle", "2026-12-07",
+                 "--out", str(out), "--errors", str(errs)]) == 0
+    assert out.exists() and errs.exists()

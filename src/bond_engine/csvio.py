@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from .bond import PRESETS, Bond, Compounding
-from .calendars import Roll
+from .calendars import BusinessCalendar, Roll
 from .daycount import DayCount
 from .pricing import ZeroCurve
 
@@ -201,7 +201,21 @@ def read_curve(path: str | Path) -> ZeroCurve:
             raise InputError(f"{path}: invalid curve ({exc})") from exc
 
 
+def read_holidays(path: str | Path) -> BusinessCalendar:
+    """Calendar from a CSV with an ISO `date` column (weekends are always holidays)."""
+    fh, reader = _reader(path, ("date",))
+    with fh:
+        holidays = set()
+        for line, row in enumerate(reader, start=2):
+            try:
+                holidays.add(date.fromisoformat((row["date"] or "").strip()))
+            except ValueError as exc:
+                raise InputError(f"{path}: line {line}: bad holiday date ({exc})") from exc
+    return BusinessCalendar(frozenset(holidays))
+
+
 def write_rows(path: str | Path, columns: tuple[str, ...], rows: list[dict]) -> None:
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as fh:
         writer = csv.DictWriter(fh, fieldnames=columns, lineterminator="\n")
         writer.writeheader()

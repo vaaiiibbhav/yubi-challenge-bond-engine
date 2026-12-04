@@ -30,16 +30,3 @@ def test_modified_following_stays_in_month():
 def test_unadjusted_returns_same_date():
     assert WEEKENDS_ONLY.adjust(date(2017, 1, 1), Roll.UNADJUSTED) == date(2017, 1, 1)
 
-
-def test_from_csv_reads_iso_dates(tmp_path):
-    path = tmp_path / "holidays.csv"
-    path.write_text("date,name\n2026-01-26,Republic Day\n2026-08-15,Independence Day\n")
-    cal = BusinessCalendar.from_csv(path)
-    assert cal.holidays == frozenset({date(2026, 1, 26), date(2026, 8, 15)})
-
-
-def test_from_csv_rejects_bad_date(tmp_path):
-    path = tmp_path / "holidays.csv"
-    path.write_text("date\n26/01/2026\n")
-    with pytest.raises(ValueError, match="line 2"):
-        BusinessCalendar.from_csv(path)

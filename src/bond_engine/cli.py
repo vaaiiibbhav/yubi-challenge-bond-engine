@@ -24,7 +24,8 @@ import numpy as np
 from . import batch
 from .bond import Bond, cash_flows, round_amount
 from .calendars import BusinessCalendar
-from .csvio import InputError, RowError, read_bonds, read_curve, read_quotes, write_bonds, write_rows
+from .csvio import (InputError, RowError, read_bonds, read_curve, read_holidays, read_quotes, write_bonds,
+                    write_rows)
 from .demand import clearing_price, fit_constant_elasticity, synthetic_bids
 from .gen import random_universe
 from .pricing import clean_price, curve_dirty_price, yield_from_clean, z_spread
@@ -45,7 +46,7 @@ def price_book(bonds_path, settle: date, quotes_path=None, curve_path=None, holi
     """Price every bond in a CSV. Returns (output rows, errors), rows in input order."""
     parsed, errors = read_bonds(bonds_path)
     bonds_file = Path(bonds_path).name
-    cal = BusinessCalendar.from_csv(holidays_path) if holidays_path else BusinessCalendar()
+    cal = read_holidays(holidays_path) if holidays_path else BusinessCalendar()
     quotes, quote_errors = read_quotes(quotes_path) if quotes_path else ({}, [])
     errors += quote_errors
     bad_quote_ids = {e.id for e in quote_errors}
@@ -132,7 +133,7 @@ def print_schedule(bond: Bond, cal: BusinessCalendar, decimals: int = 2) -> None
 
 
 def cmd_schedule(args) -> int:
-    cal = BusinessCalendar.from_csv(args.holidays) if args.holidays else BusinessCalendar()
+    cal = read_holidays(args.holidays) if args.holidays else BusinessCalendar()
     parsed, errors = read_bonds(args.bonds)
     match = [b for _, b in parsed if b.id == args.id]
     if not match:
@@ -181,7 +182,7 @@ def cmd_demo(args) -> int:
         print(f"  {e.file} line {e.row} {e.id or '-'} [{e.field}] {e.reason}")
     print(f"\nOutput {out / 'prices.csv'}  SHA-256 {digest}\n")
 
-    cal = BusinessCalendar.from_csv(data / "holidays.csv")
+    cal = read_holidays(data / "holidays.csv")
     annexure = Bond.from_preset("SEBI_CORP", id="XYZ-2018", issue=date(2013, 11, 13), maturity=date(2018, 11, 13),
                                 coupon=0.0895, freq=1, face=1_000_000.0, accrue_to_paid=True)
     print("SEBI CIR/IMD/DF/18/2013 Annexure A, reproduced (face Rs 10,00,000, 8.95%, rounded to the rupee):")
