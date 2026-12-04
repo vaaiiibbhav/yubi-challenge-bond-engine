@@ -8,7 +8,7 @@ A deterministic fixed-income pricing engine for Indian and international bonds. 
 docker build -t bond-engine . && docker run --rm bond-engine
 ```
 
-`make run` does the same. On a laptop the cold build takes about 1 minute and the run about 15 seconds. The run does three things:
+`make run` does the same. The cold build downloads about 40 MB of pinned wheels and takes about 1 minute on a typical connection; the run takes about 20 seconds. The run does three things:
 
 1. **Test suite.** 153 tests, including 300 random bonds checked against QuantLib, property-based invariants and a seeded CSV fuzz test.
 2. **Demo on `data/sample/`.**
