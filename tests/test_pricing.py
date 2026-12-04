@@ -102,3 +102,26 @@ def test_z_spread_round_trip():
     curve = ZeroCurve((0.5, 1.0, 3.0, 10.0), (0.058, 0.061, 0.065, 0.069))
     clean = curve_dirty_price(CORP, SETTLE, curve, CAL, spread=0.015) - accrued_per_100(CORP, SETTLE, CAL)
     assert z_spread(CORP, SETTLE, clean, curve, CAL) == pytest.approx(0.015, abs=1e-12)
+
+
+def test_solver_bisects_when_newton_crawls():
+    # Steep convex f: from the left, Newton moves only ~1/1000 per step and would
+    # need ~500 steps; the safeguard must switch to bisection instead.
+    root = solve_decreasing(lambda x: math.exp(-1000 * x) - 1, lambda x: -1000 * math.exp(-1000 * x),
+                            lo=-1.0, hi=1.0, x0=-0.5)
+    assert root == pytest.approx(0.0, abs=1e-12)
+
+
+LONG = Bond("LONG", date(2020, 1, 31), date(9999, 12, 31), 0.075, 1, DayCount.ACT_360)
+
+
+@pytest.mark.parametrize("y", [0.0, 0.001, 0.01])
+def test_very_long_bond_at_low_yield_round_trips(y):
+    assert yield_from_clean(LONG, SETTLE, clean_price(LONG, SETTLE, y, CAL), CAL) == pytest.approx(y, abs=1e-10)
+
+
+@pytest.mark.parametrize("s", [-0.12, -0.07])
+def test_very_long_bond_z_spread_round_trips(s):
+    curve = ZeroCurve((0.5, 10.0), (0.06, 0.07))
+    clean = curve_dirty_price(LONG, SETTLE, curve, CAL, s) - accrued_per_100(LONG, SETTLE, CAL)
+    assert z_spread(LONG, SETTLE, clean, curve, CAL) == pytest.approx(s, abs=1e-10)

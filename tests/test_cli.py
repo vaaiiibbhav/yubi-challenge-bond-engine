@@ -121,3 +121,18 @@ def test_schedule_command_prints_sebi_annexure(tmp_path, capsys):
     assert main(["schedule", "--bonds", str(bonds), "--id", "XYZ", "--decimals", "0"]) == 0
     out = capsys.readouterr().out
     assert "89745.00" in out and "2016-11-14" in out and "1447500.00" in out
+
+
+def test_one_unpriceable_bond_does_not_sink_the_book(tmp_path):
+    # Negative curve rates on an 8,000-year bond overflow the discount factor;
+    # that bond must be reported while the rest of the book still prices.
+    bonds = tmp_path / "bonds.csv"
+    bonds.write_text(HEADER + "GS,GSEC,2023-01-15,2033-01-15,7.10,,,\n"
+                     + "LONG,,2020-01-31,9999-12-31,7.5,1,ACT/360,100\n")
+    curve = tmp_path / "curve.csv"
+    curve.write_text("tenor_years,zero_rate_pct\n1,-10.0\n10,-10.0\n")
+    out, errs = tmp_path / "out.csv", tmp_path / "errors.csv"
+    assert main(["price", "--bonds", str(bonds), "--curve", str(curve), "--settle", "2026-12-07",
+                 "--out", str(out), "--errors", str(errs)]) == 0
+    assert [r["id"] for r in read_csv(out)] == ["GS"]
+    assert [(e["id"], e["field"]) for e in read_csv(errs)] == [("LONG", "curve")]

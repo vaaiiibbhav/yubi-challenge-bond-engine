@@ -65,3 +65,13 @@ def test_compile_isolates_bonds_that_cannot_settle():
 def test_empty_book():
     book, errors = batch.compile_book([], SETTLE, CAL)
     assert batch.price(book, np.array([])).shape == (0,) and errors == []
+
+
+def test_batch_solver_bisects_when_newton_crawls():
+    from bond_engine.bond import Bond
+    from bond_engine.daycount import DayCount
+    long_bond = Bond("LONG", date(2020, 1, 31), date(9999, 12, 31), 0.075, 1, DayCount.ACT_360)
+    book, _ = batch.compile_book([long_bond] * 3, SETTLE, CAL)
+    y = np.array([0.0, 0.001, 0.01])
+    solved, ok = batch.solve_yield(book, batch.price(book, y) - book.accrued)
+    assert ok.all() and np.allclose(solved, y, rtol=0, atol=1e-10)

@@ -120,7 +120,8 @@ def solve_yield(book: CompiledBook, clean: np.ndarray, tol: float = 1e-14, max_i
     """Yields reproducing `clean` prices. Returns (yields, ok); failed rows are NaN and ok=False.
 
     All bonds iterate together: Newton steps, replaced by bisection whenever a
-    step leaves the bond's bracket. Converged bonds drop out of later passes.
+    step leaves the bond's bracket or fails to halve the step before last.
+    Converged bonds drop out of later passes.
     """
     clean = np.asarray(clean, dtype=float)
     n = len(book)
@@ -138,6 +139,8 @@ def solve_yield(book: CompiledBook, clean: np.ndarray, tol: float = 1e-14, max_i
     y = np.where((book.guess > lo) & (book.guess < hi), book.guess, 0.5 * (lo + hi))
     done = np.zeros(n, dtype=bool)
     active = np.flatnonzero(valid)
+    dx_old = hi - lo
+    dx = dx_old.copy()
     for _ in range(max_iter):
         if active.size == 0:
             break
@@ -147,9 +150,12 @@ def solve_yield(book: CompiledBook, clean: np.ndarray, tol: float = 1e-14, max_i
         lo[active] = np.where(f > 0, ya, lo[active])
         hi[active] = np.where(f < 0, ya, hi[active])
         with np.errstate(divide="ignore", invalid="ignore"):
-            y_new = ya - f / d1
-        outside = ~((y_new > lo[active]) & (y_new < hi[active]))
-        y_new = np.where(outside, 0.5 * (lo[active] + hi[active]), y_new)
+            step = f / d1
+        y_new = ya - step
+        # bisect if Newton leaves the bracket or fails to halve the step before last (rtsafe)
+        newton_ok = (y_new > lo[active]) & (y_new < hi[active]) & (np.abs(step) <= 0.5 * np.abs(dx_old[active]))
+        y_new = np.where(newton_ok, y_new, 0.5 * (lo[active] + hi[active]))
+        dx_old[active], dx[active] = dx[active], y_new - ya
         converged = (f == 0) | (np.abs(y_new - ya) <= tol * np.maximum(1.0, np.abs(ya)))
         y[active] = np.where(f == 0, ya, y_new)
         done[active[converged]] = True

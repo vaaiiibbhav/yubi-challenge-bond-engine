@@ -85,9 +85,11 @@ def solve_decreasing(f, fprime, lo: float, hi: float, x0: float, tol: float = 1e
     """Root of a strictly decreasing f on (lo, hi), where f(lo+) > 0 > f(hi).
 
     Newton steps, falling back to bisection whenever a step leaves the
-    current bracket, so convergence is guaranteed for monotone f.
+    current bracket or fails to halve the step before last (rtsafe), so the
+    bracket shrinks at least as fast as bisection for monotone f.
     """
     x = x0 if lo < x0 < hi else 0.5 * (lo + hi)
+    dx = dx_old = hi - lo
     for _ in range(max_iter):
         fx = f(x)
         if fx == 0.0:
@@ -99,9 +101,10 @@ def solve_decreasing(f, fprime, lo: float, hi: float, x0: float, tol: float = 1e
         d = fprime(x)
         step = fx / d if d and math.isfinite(d) and math.isfinite(fx) else math.nan
         x_new = x - step
-        if not lo < x_new < hi:
+        if not (lo < x_new < hi and abs(step) <= 0.5 * abs(dx_old)):
             x_new = 0.5 * (lo + hi)
-        if abs(x_new - x) <= tol * max(1.0, abs(x)):
+        dx_old, dx = dx, x_new - x
+        if abs(dx) <= tol * max(1.0, abs(x)):
             return x_new
         x = x_new
     raise ConvergenceError(f"no convergence in {max_iter} iterations (bracket {lo}..{hi})")
@@ -197,8 +200,8 @@ def z_spread(bond: Bond, settle: date, clean: float, curve: ZeroCurve, cal: Busi
     def price_and_slope(s):
         try:
             terms = [(cf * math.exp(-(r + s) * t), t) for t, cf, r in flows]
+            return math.fsum(pv for pv, _ in terms), -math.fsum(t * pv for pv, t in terms)
         except OverflowError:
             return math.inf, -math.inf
-        return math.fsum(pv for pv, _ in terms), -math.fsum(t * pv for pv, t in terms)
 
     return _solve_for_target(price_and_slope, target, -HI_CAP, 0.0)

@@ -72,8 +72,11 @@ def price_book(bonds_path, settle: date, quotes_path=None, curve_path=None, holi
             (clean if kind == "clean" else ytm)[j] = value
             source[j] = f"quote_{kind}"
         elif curve is not None and bond.id not in bad_quote_ids:
-            clean[j] = curve_dirty_price(bond, settle, curve, cal) - book.accrued[j]
-            source[j] = "curve"
+            try:
+                clean[j] = curve_dirty_price(bond, settle, curve, cal) - book.accrued[j]
+                source[j] = "curve"
+            except OverflowError:
+                errors.append(RowError(bonds_file, lines[i], bond.id, "curve", "discount factor overflows on this curve"))
         elif bond.id not in bad_quote_ids:  # a bad quote is already reported in its own file
             errors.append(RowError(bonds_file, lines[i], bond.id, "quote", "no quote for this bond and no curve given"))
 
@@ -91,7 +94,10 @@ def price_book(bonds_path, settle: date, quotes_path=None, curve_path=None, holi
         if not math.isfinite(ytm[j]):
             continue
         bond = bonds[i]
-        z = z_spread(bond, settle, float(risk["clean"][j]), curve, cal) * 1e4 if curve else math.nan
+        try:
+            z = z_spread(bond, settle, float(risk["clean"][j]), curve, cal) * 1e4 if curve else math.nan
+        except (ArithmeticError, ValueError):  # no spread reprices it: leave the column blank
+            z = math.nan
         rows.append({
             "id": bond.id, "settle": settle.isoformat(), "source": source[j],
             "clean": _fmt(risk["clean"][j], 6), "dirty": _fmt(risk["dirty"][j], 6),
