@@ -212,7 +212,7 @@ def cmd_bench(args) -> int:
 def cmd_all(args) -> int:
     import pytest  # dev dependency, present in the container
     print("== Test suite ==", flush=True)
-    if pytest.main(["-q", "-p", "no:cacheprovider", str(ROOT / "tests")]) != 0:
+    if pytest.main(["-p", "no:cacheprovider", str(ROOT / "tests")]) != 0:
         return 1
     print("\n== Demo ==", flush=True)
     if cmd_demo(argparse.Namespace(data_dir=SAMPLE_DIR, out_dir=args.out_dir)) != 0:
