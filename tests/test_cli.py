@@ -1,5 +1,6 @@
 import csv
 import math
+import random
 from dataclasses import replace
 from datetime import date
 
@@ -170,3 +171,58 @@ def test_output_folders_are_created(tmp_path):
     assert main(["price", "--bonds", str(bonds), "--quotes", str(quotes), "--settle", "2026-12-07",
                  "--out", str(out), "--errors", str(errs)]) == 0
     assert out.exists() and errs.exists()
+
+
+FUZZ_CELLS = {
+    "id": ["A", "B", "", " ", "dup", "ü€", "1,2"],
+    "market": ["", "GSEC", "SEBI_CORP", "TBILL", "gsec", "XX"],
+    "issue": ["", "2020-01-31", "2026-12-07", "2026-12-08", "1900-01-01", "2024-02-29", "2023-02-29", "bad"],
+    "maturity": ["", "2026-12-08", "2027-02-28", "2030-08-31", "2126-01-01", "2020-01-01", "9999-12-31", "9999-12-31", "x"],
+    "coupon_pct": ["", "0", "7.5", "-1", "1e308", "nan", "inf", "abc", "250"],
+    "freq": ["", "0", "1", "2", "4", "12", "5", "-2", "2.5"],
+    "day_count": ["", "ACT/ACT-ICMA", "ACT/ACT-ISDA", "ACT/ACT-SEBI", "ACT/365F", "ACT/360", "30/360", "30E/360", "ZZ"],
+    "face": ["", "100", "0", "-100", "1e308", "nan", "1000000"],
+    "pay_roll": ["", "FOLLOWING", "PRECEDING", "MODIFIED_FOLLOWING", "UNADJUSTED", "nope"],
+    "maturity_roll": ["", "FOLLOWING", "PRECEDING", "MODIFIED_FOLLOWING", "UNADJUSTED", "nope"],
+    "rule": ["", "backward", "forward", "sideways"],
+    "first_coupon": ["", "", "", "2027-01-15", "2019-01-01", "bad"],
+    "eom": ["", "true", "false", "yes"],
+    "compounding": ["", "periodic", "annual", "simple", "weird"],
+    "accrue_to_paid": ["", "true", "false", "maybe"],
+}
+FUZZ_QUOTES = [("100", ""), ("", "7"), ("", "0.5"), ("", ""), ("5", "6"), ("1e-9", ""), ("1e9", ""), ("", "-99"),
+               ("", "1e6"), ("nan", ""), ("x", "")]
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_random_malformed_books_never_crash(tmp_path, seed):
+    # Adversarial input: every cell drawn from valid, extreme and garbage values.
+    # Each bad row must be reported; nothing may raise or emit a non-finite price.
+    from bond_engine.cli import price_book
+    from bond_engine.csvio import BOND_COLUMNS
+    rng = random.Random(seed)
+    rows = [{c: rng.choice(FUZZ_CELLS[c]) + (str(k) if c == "id" else "") for c in BOND_COLUMNS} for k in range(30)]
+    with open(tmp_path / "bonds.csv", "w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, BOND_COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+    quotes = "".join(f"{r['id']},{c},{y}\n" for r in rows for c, y in [rng.choice(FUZZ_QUOTES)] if "," not in r["id"])
+    (tmp_path / "quotes.csv").write_text("id,clean_price,yield_pct\n" + quotes, encoding="utf-8")
+    (tmp_path / "curve.csv").write_text("tenor_years,zero_rate_pct\n0.5,-12\n10,7\n")
+    priced, errors = price_book(tmp_path / "bonds.csv", date(2026, 12, 7), tmp_path / "quotes.csv",
+                                tmp_path / "curve.csv" if seed % 2 else None)
+    assert len(priced) + len({(e.file, e.row) for e in errors if e.file == "bonds.csv"}) <= len(rows)
+    for row in priced:
+        assert all(math.isfinite(float(row[k])) for k in ("clean", "dirty", "accrued", "ytm_pct"))
+
+
+def test_quoted_yield_whose_price_overflows_is_reported(tmp_path):
+    bonds, quotes = tmp_path / "bonds.csv", tmp_path / "quotes.csv"
+    bonds.write_text(HEADER + "GS,GSEC,2023-01-15,2033-01-15,7.10,,,\n"
+                     + "LONG,,2020-01-31,9999-12-31,7.5,2,ACT/360,100\n")
+    quotes.write_text("id,clean_price,yield_pct\nGS,101,\nLONG,,-99\n")
+    out, errs = tmp_path / "out.csv", tmp_path / "errors.csv"
+    assert main(["price", "--bonds", str(bonds), "--quotes", str(quotes), "--settle", "2026-12-07",
+                 "--out", str(out), "--errors", str(errs)]) == 0
+    assert [r["id"] for r in read_csv(out)] == ["GS"]
+    assert [(e["id"], e["field"]) for e in read_csv(errs)] == [("LONG", "yield_pct")]

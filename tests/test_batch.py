@@ -75,3 +75,16 @@ def test_batch_solver_bisects_when_newton_crawls():
     y = np.array([0.0, 0.001, 0.01])
     solved, ok = batch.solve_yield(book, batch.price(book, y) - book.accrued)
     assert ok.all() and np.allclose(solved, y, rtol=0, atol=1e-10)
+
+
+def test_batch_solver_treats_overflowing_price_as_too_high():
+    # Zero coupons on a monthly 8,000-year bond: at very low yields the discount
+    # factor overflows and 0 x inf is NaN. That must read as "price too high",
+    # not as a converged root.
+    from bond_engine.bond import Bond
+    from bond_engine.daycount import DayCount
+    from bond_engine.pricing import yield_from_clean
+    zero = Bond("Z", date(1900, 1, 1), date(9999, 12, 31), 0.0, 12, DayCount.ACT_365F)
+    book, _ = batch.compile_book([zero], SETTLE, CAL)
+    solved, ok = batch.solve_yield(book, np.array([1e-9]))
+    assert ok[0] and solved[0] == pytest.approx(yield_from_clean(zero, SETTLE, 1e-9, CAL), abs=1e-12)

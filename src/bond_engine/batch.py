@@ -146,7 +146,8 @@ def solve_yield(book: CompiledBook, clean: np.ndarray, tol: float = 1e-14, max_i
             break
         ya = y[active]
         pv, d1, _, _ = _evaluate(book, ya, active)
-        f = pv - target[active]
+        # price overflows (inf, or NaN from 0 x inf) only when the yield is too low
+        f = np.where(np.isnan(pv), np.inf, pv - target[active])
         lo[active] = np.where(f > 0, ya, lo[active])
         hi[active] = np.where(f < 0, ya, hi[active])
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -156,7 +157,7 @@ def solve_yield(book: CompiledBook, clean: np.ndarray, tol: float = 1e-14, max_i
         newton_ok = (y_new > lo[active]) & (y_new < hi[active]) & (np.abs(step) <= 0.5 * np.abs(dx_old[active]))
         y_new = np.where(newton_ok, y_new, 0.5 * (lo[active] + hi[active]))
         dx_old[active], dx[active] = dx[active], y_new - ya
-        converged = (f == 0) | (np.abs(y_new - ya) <= tol * np.maximum(1.0, np.abs(ya)))
+        converged = (f == 0) | (np.isfinite(f) & (np.abs(y_new - ya) <= tol * np.maximum(1.0, np.abs(ya))))
         y[active] = np.where(f == 0, ya, y_new)
         done[active[converged]] = True
         active = active[~converged]
@@ -166,7 +167,7 @@ def solve_yield(book: CompiledBook, clean: np.ndarray, tol: float = 1e-14, max_i
 def analytics(book: CompiledBook, y: np.ndarray) -> dict[str, np.ndarray]:
     y = np.asarray(y, dtype=float)
     dirty, d1, d2, df = _evaluate(book, y, second=True)
-    with np.errstate(divide="ignore", invalid="ignore"):
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):  # non-finite rows are flagged by callers
         return {
             "dirty": dirty,
             "clean": dirty - book.accrued,

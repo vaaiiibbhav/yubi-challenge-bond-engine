@@ -95,6 +95,10 @@ def price_book(bonds_path, settle: date, quotes_path=None, curve_path=None, holi
         if not math.isfinite(ytm[j]):
             continue
         bond = bonds[i]
+        if not math.isfinite(risk["dirty"][j]):  # only a quoted yield can get here
+            errors.append(RowError(Path(quotes_path).name, quotes[bond.id][2], bond.id, "yield_pct",
+                                   f"price overflows at yield {ytm[j] * 100}%"))
+            continue
         try:
             z = z_spread(bond, settle, float(risk["clean"][j]), curve, cal) * 1e4 if curve else math.nan
         except (ArithmeticError, ValueError):  # no spread reprices it: leave the column blank
