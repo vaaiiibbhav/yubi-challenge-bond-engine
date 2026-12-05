@@ -1,7 +1,11 @@
 **Submission Header:** Problem 1 – High-Precision Bond Pricing Engine
+
 **Candidate Name:** Vaibhav Verma
+
 **Institution & Roll Identifier:** VIT Bhopal University | 23BCE11700
+
 **GitHub Repository Link:** https://github.com/vaaiiibbhav/yubi-challenge-bond-engine
+
 **Target Commit Hash:** 40ae4e30bd9f33961e18f99efa5761c1258bbbb3
 
 ## 1. Problem Definition
