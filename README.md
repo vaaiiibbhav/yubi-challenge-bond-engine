@@ -1,5 +1,7 @@
 # Bond pricing engine
 
+[![ci](https://github.com/vaaiiibbhav/yubi-challenge-bond-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/vaaiiibbhav/yubi-challenge-bond-engine/actions/workflows/ci.yml)
+
 A deterministic fixed-income pricing engine for Indian and international bonds. It covers G-secs, SEBI-listed NCDs, T-bills and ICMA/ISDA bonds. Inputs are term sheets and market quotes as CSV. Outputs are clean/dirty prices, yields, duration, convexity, DV01 and Z-spreads. It also includes a price-elasticity-of-demand model for book-building.
 
 ## Run it (one command)
@@ -8,7 +10,7 @@ A deterministic fixed-income pricing engine for Indian and international bonds. 
 docker build -t bond-engine . && docker run --rm bond-engine
 ```
 
-`make run` does the same. The cold build downloads about 40 MB of pinned wheels and takes about 1 minute on a typical connection; the run takes about 20 seconds. The run does three things:
+`make run` does the same, and CI runs it on every push. The cold build downloads about 40 MB of pinned wheels and takes about 1 minute on a typical connection; the run takes about 20 seconds. The run does three things:
 
 1. **Test suite.** 153 tests, including 300 random bonds checked against QuantLib, property-based invariants and a seeded CSV fuzz test.
 2. **Demo on `data/sample/`.**
